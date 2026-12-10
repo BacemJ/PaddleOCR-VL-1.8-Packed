@@ -1,0 +1,39 @@
+<Window x:Class="PaddleOCR.MD.UI.ProgressWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Converting PDFs to Markdown (PaddleOCR-VL)"
+        Width="580"
+        Height="380"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8FAFC">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock x:Name="HeaderText" Text="Preparing PaddleOCR-VL..."
+                       FontSize="18" FontWeight="SemiBold" Foreground="#0F172A" />
+            <TextBlock x:Name="CurrentFileText" Text="Loading AI model..."
+                       FontSize="13" Foreground="#475569" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <ProgressBar x:Name="BatchProgressBar" Grid.Row="1"
+                     Height="14" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,12" />
+
+        <ListBox x:Name="LogListBox" Grid.Row="2"
+                 Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                 FontSize="12" Foreground="#1E293B" Margin="0,0,0,14" />
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="OpenOutputButton" Content="Open Output Folder" Width="150" Height="32"
+                    Visibility="Collapsed" Margin="0,0,10,0" Click="OpenOutputButton_Click" />
+            <Button x:Name="ActionButton" Content="Cancel" Width="100" Height="32"
+                    Click="ActionButton_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

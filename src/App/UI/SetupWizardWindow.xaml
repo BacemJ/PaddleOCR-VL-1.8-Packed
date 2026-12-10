@@ -1,0 +1,67 @@
+<Window x:Class="PaddleOCR.MD.UI.SetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PaddleOCR-VL Setup"
+        Width="560"
+        Height="470"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8FAFC">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="PaddleOCR-VL Markdown Assistant"
+                       FontSize="22" FontWeight="SemiBold" Foreground="#0F172A" />
+            <TextBlock Text="Automatic setup tailored to your PC's hardware — no developer tools required."
+                       FontSize="13" Foreground="#475569" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                CornerRadius="8" Padding="16" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock x:Name="HardwareTitleText"
+                           Text="Scanning your computer's hardware..."
+                           FontSize="15" FontWeight="SemiBold" Foreground="#0F172A" />
+                <TextBlock x:Name="HardwareDetailText"
+                           Text="Checking graphics card, processor, memory, and latest PaddleOCR-VL version."
+                           FontSize="13" Foreground="#475569" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock x:Name="VcRedistWarningText"
+                           Visibility="Collapsed"
+                           Text="Note: Microsoft Visual C++ Redistributable was not detected. If installation verification fails, please install the latest x64 VC++ Redistributable."
+                           FontSize="12" Foreground="#B45309" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" VerticalAlignment="Top">
+            <CheckBox x:Name="PreloadWeightsCheckBox"
+                      IsChecked="True"
+                      Content="Download PaddleOCR-VL AI model weights now (recommended for offline use)"
+                      FontSize="13" Foreground="#1E293B" Margin="0,0,0,10" />
+            <CheckBox x:Name="RegisterMenuCheckBox"
+                      IsChecked="True"
+                      Content="Add 'Convert to Markdown' to Windows Explorer right-click menu"
+                      FontSize="13" Foreground="#1E293B" Margin="0,0,0,18" />
+
+            <ProgressBar x:Name="InstallProgressBar"
+                         Height="12" Minimum="0" Maximum="100" Value="0"
+                         Visibility="Collapsed" Margin="0,0,0,8" />
+            <TextBlock x:Name="ProgressStatusText"
+                       Text=""
+                       FontSize="12" Foreground="#334155" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Content="Cancel" Width="96" Height="34"
+                    Margin="0,0,10,0" Click="CancelButton_Click" />
+            <Button x:Name="InstallButton" Content="Install PaddleOCR-VL" Width="170" Height="34"
+                    IsEnabled="False" Background="#2563EB" Foreground="White" FontWeight="SemiBold"
+                    BorderThickness="0" Click="InstallButton_Click" />
+        </StackPanel>
+    </Grid>
+</Window>
