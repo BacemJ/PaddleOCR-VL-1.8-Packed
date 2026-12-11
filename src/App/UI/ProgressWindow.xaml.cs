@@ -132,11 +132,6 @@ public partial class ProgressWindow : Window
 
     private static string ResolveDevice(AppSettings settings)
     {
-        if (settings.DevicePreference == DevicePreference.ForceCpu)
-            return "cpu";
-        if (settings.DevicePreference == DevicePreference.ForceGpu)
-            return "gpu:0";
-
         var hw = HardwareDetector.Detect();
         return hw.HasNvidiaGpu && settings.InstalledWheelChannel != "cpu" ? "gpu:0" : "cpu";
     }

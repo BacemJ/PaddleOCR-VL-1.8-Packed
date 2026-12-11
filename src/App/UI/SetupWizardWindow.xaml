@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PaddleOCR-VL Setup"
         Width="560"
-        Height="470"
+        Height="450"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         Background="#F8FAFC">
@@ -42,10 +42,6 @@
             <CheckBox x:Name="PreloadWeightsCheckBox"
                       IsChecked="True"
                       Content="Download PaddleOCR-VL AI model weights now (recommended for offline use)"
-                      FontSize="13" Foreground="#1E293B" Margin="0,0,0,10" />
-            <CheckBox x:Name="RegisterMenuCheckBox"
-                      IsChecked="True"
-                      Content="Add 'Convert to Markdown' to Windows Explorer right-click menu"
                       FontSize="13" Foreground="#1E293B" Margin="0,0,0,18" />
 
             <ProgressBar x:Name="InstallProgressBar"
@@ -62,6 +58,10 @@
             <Button x:Name="InstallButton" Content="Install PaddleOCR-VL" Width="170" Height="34"
                     IsEnabled="False" Background="#2563EB" Foreground="White" FontWeight="SemiBold"
                     BorderThickness="0" Click="InstallButton_Click" />
+            <Button x:Name="FinishButton" Content="Finish" Width="120" Height="34"
+                    Visibility="Collapsed" IsDefault="True"
+                    Background="#16A34A" Foreground="White" FontWeight="SemiBold"
+                    BorderThickness="0" Click="FinishButton_Click" />
         </StackPanel>
     </Grid>
 </Window>

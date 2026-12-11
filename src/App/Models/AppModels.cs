@@ -26,7 +26,7 @@ public sealed class AppSettings
     public string PipelineVersion { get; set; } = "auto";
     public DevicePreference DevicePreference { get; set; } = DevicePreference.Auto;
     public int CpuThreads { get; set; } = Math.Max(2, Environment.ProcessorCount / 2);
-    public CollisionPolicy CollisionPolicy { get; set; } = CollisionPolicy.Skip;
+    public CollisionPolicy CollisionPolicy { get; set; } = CollisionPolicy.Rename;
     public string ModelSource { get; set; } = "auto";
 
     public static string AppDataRoot =>

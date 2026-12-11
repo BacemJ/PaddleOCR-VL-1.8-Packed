@@ -37,7 +37,7 @@ public sealed class WorkerRunner
             tasks = tasks.Select(t => new { input_pdf = t.InputPdf, output_md = t.OutputMd }),
             device = resolvedDevice,
             pipeline_version = settings.PipelineVersion,
-            collision_policy = settings.CollisionPolicy.ToString().ToLowerInvariant(),
+            collision_policy = "rename",
             cpu_threads = settings.CpuThreads,
             model_source = settings.ModelSource
         });

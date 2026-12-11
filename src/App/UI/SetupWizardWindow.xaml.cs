@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Interop;
 using PaddleOCR.MD.Hardware;
 using PaddleOCR.MD.Models;
 using PaddleOCR.MD.Provisioning;
@@ -10,6 +11,7 @@ public partial class SetupWizardWindow : Window
 {
     private InstallPlan? _plan;
     private CancellationTokenSource? _cts;
+    private bool _isInstalling;
 
     public bool InstallSucceeded { get; private set; }
 
@@ -61,9 +63,9 @@ public partial class SetupWizardWindow : Window
     {
         if (_plan is null || !_plan.CanInstall) return;
 
+        _isInstalling = true;
         InstallButton.IsEnabled = false;
         PreloadWeightsCheckBox.IsEnabled = false;
-        RegisterMenuCheckBox.IsEnabled = false;
         InstallProgressBar.Visibility = Visibility.Visible;
 
         _cts = new CancellationTokenSource();
@@ -82,38 +84,56 @@ public partial class SetupWizardWindow : Window
                 progress,
                 _cts.Token);
 
-            if (RegisterMenuCheckBox.IsChecked == true && Environment.ProcessPath is { } exePath)
+            if (Environment.ProcessPath is { } exePath)
             {
                 HkcuContextMenuManager.Register(exePath);
             }
 
             InstallSucceeded = true;
-            MessageBox.Show(
-                this,
-                "PaddleOCR-VL has been installed and configured.\n\nRight-click any PDF or folder in Windows Explorer and choose 'Show more options' -> 'Convert to Markdown'.",
-                "Setup Complete",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            DialogResult = true;
-            Close();
+            _isInstalling = false;
+
+            InstallProgressBar.Value = 100;
+            ProgressStatusText.Text =
+                "Setup complete! Right-click any PDF or folder in Windows Explorer (under 'Show more options') to convert it to Markdown.";
+
+            InstallButton.Visibility = Visibility.Collapsed;
+            CancelButton.Visibility = Visibility.Collapsed;
+            FinishButton.Visibility = Visibility.Visible;
         }
         catch (OperationCanceledException)
         {
+            _isInstalling = false;
             ProgressStatusText.Text = "Installation cancelled.";
             InstallButton.IsEnabled = true;
+            PreloadWeightsCheckBox.IsEnabled = true;
         }
         catch (Exception ex)
         {
+            _isInstalling = false;
             ProgressStatusText.Text = $"Installation failed: {ex.Message}";
             InstallButton.IsEnabled = true;
+            PreloadWeightsCheckBox.IsEnabled = true;
         }
+    }
+
+    private void FinishButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            DialogResult = true;
+        }
+        Close();
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
         _cts?.Cancel();
-        if (!InstallButton.IsEnabled) return;
-        DialogResult = false;
+        if (_isInstalling) return;
+
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            DialogResult = false;
+        }
         Close();
     }
 }

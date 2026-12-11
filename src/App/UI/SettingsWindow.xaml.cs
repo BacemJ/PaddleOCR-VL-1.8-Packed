@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using PaddleOCR.MD.Hardware;
 using PaddleOCR.MD.Models;
 using PaddleOCR.MD.Provisioning;
@@ -10,12 +9,14 @@ namespace PaddleOCR.MD.UI;
 public partial class SettingsWindow : Window
 {
     private AppSettings _settings;
+    private bool _isInitializing = true;
 
     public SettingsWindow()
     {
         InitializeComponent();
         _settings = AppSettings.Load();
         LoadValues();
+        _isInitializing = false;
     }
 
     private void LoadValues()
@@ -24,24 +25,13 @@ public partial class SettingsWindow : Window
             ? $"Installed: PaddleOCR {_settings.InstalledPaddleOcrVersion} | PaddlePaddle {_settings.InstalledPaddleVersion} ({_settings.InstalledWheelChannel})"
             : "PaddleOCR-VL engine is not installed yet.";
 
-        SelectByTag(DeviceComboBox, _settings.DevicePreference.ToString());
-        SelectByTag(CollisionComboBox, _settings.CollisionPolicy.ToString());
-
-        ContextMenuCheckBox.IsChecked = HkcuContextMenuManager.IsRegistered();
         ClassicMenuCheckBox.IsChecked = HkcuContextMenuManager.IsClassicContextMenuEnabled();
     }
 
-    private static void SelectByTag(ComboBox box, string tag)
+    private void ClassicMenuCheckBox_Changed(object sender, RoutedEventArgs e)
     {
-        foreach (ComboBoxItem item in box.Items)
-        {
-            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
-            {
-                box.SelectedItem = item;
-                return;
-            }
-        }
-        box.SelectedIndex = 0;
+        if (_isInitializing) return;
+        HkcuContextMenuManager.SetClassicContextMenuEnabled(ClassicMenuCheckBox.IsChecked == true);
     }
 
     private async void UpdateEngineButton_Click(object sender, RoutedEventArgs e)
@@ -80,36 +70,6 @@ public partial class SettingsWindow : Window
         {
             UpdateEngineButton.IsEnabled = true;
         }
-    }
-
-    private void SaveButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (DeviceComboBox.SelectedItem is ComboBoxItem devItem &&
-            Enum.TryParse<DevicePreference>(devItem.Tag?.ToString(), out var devPref))
-        {
-            _settings.DevicePreference = devPref;
-        }
-
-        if (CollisionComboBox.SelectedItem is ComboBoxItem colItem &&
-            Enum.TryParse<CollisionPolicy>(colItem.Tag?.ToString(), out var colPolicy))
-        {
-            _settings.CollisionPolicy = colPolicy;
-        }
-
-        _settings.Save();
-
-        if (ContextMenuCheckBox.IsChecked == true)
-        {
-            if (Environment.ProcessPath is { } exePath)
-                HkcuContextMenuManager.Register(exePath);
-        }
-        else
-        {
-            HkcuContextMenuManager.Unregister();
-        }
-
-        HkcuContextMenuManager.SetClassicContextMenuEnabled(ClassicMenuCheckBox.IsChecked == true);
-        Close();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();

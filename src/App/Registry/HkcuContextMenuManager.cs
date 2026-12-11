@@ -18,7 +18,7 @@ public static class HkcuContextMenuManager
             PdfShellPath,
             menuTitle: "Convert to Markdown (PaddleOCR-VL)",
             iconValue: iconValue,
-            command: $"\"{exePath}\" %*",
+            command: $"\"{exePath}\" \"%1\"",
             multiSelectModel: "Player");
 
         WriteVerb(

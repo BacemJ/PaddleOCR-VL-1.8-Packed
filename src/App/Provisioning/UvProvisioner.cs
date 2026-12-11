@@ -11,6 +11,8 @@ public sealed class UvProvisioner
 {
     private const string UvDownloadUrl =
         "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+    private const string Python312NugetUrl =
+        "https://www.nuget.org/api/v2/package/python/3.12.8";
 
     public async Task InstallOrUpdateAsync(
         InstallPlan plan,
@@ -21,22 +23,59 @@ public sealed class UvProvisioner
         Directory.CreateDirectory(AppSettings.AppDataRoot);
         Directory.CreateDirectory(Path.GetDirectoryName(AppSettings.UvExePath)!);
 
-        progress.Report((5, "Preparing package manager (uv)..."));
-        await EnsureUvBinaryAsync(ct);
+        bool useStandardPip = false;
 
-        progress.Report((15, "Installing isolated Python 3.12 runtime..."));
-        await RunUvAsync(["python", "install", "3.12"], progress, 15, ct);
+        if (File.Exists(AppSettings.PythonExePath) && !await IsPythonHealthyAsync(AppSettings.PythonExePath, ct))
+        {
+            progress.Report((8, "Cleaning up incomplete previous environment..."));
+            TryDeleteDirectory(AppSettings.EnvRoot);
+        }
 
         if (!File.Exists(AppSettings.PythonExePath))
         {
-            progress.Report((25, "Creating isolated PaddleOCR-VL environment..."));
-            await RunUvAsync(["venv", AppSettings.EnvRoot, "--python", "3.12"], progress, 25, ct);
+            progress.Report((5, "Preparing Python environment manager..."));
+            try
+            {
+                await EnsureUvBinaryAsync(ct);
+                progress.Report((15, "Installing isolated Python 3.12 runtime..."));
+                await RunUvAsync(["python", "install", "3.12", "--no-bin"], progress, 15, ct);
+
+                progress.Report((25, "Creating isolated PaddleOCR-VL environment..."));
+                await RunUvAsync(["venv", AppSettings.EnvRoot, "--python", "3.12"], progress, 25, ct);
+            }
+            catch (InvalidOperationException ex) when (IsMountPointError(ex))
+            {
+                useStandardPip = true;
+                progress.Report((18, "Using direct Python 3.12 setup (bypassing Windows mount restriction)..."));
+                var basePython = await DownloadPython312NugetAsync(ct);
+
+                progress.Report((28, "Creating isolated PaddleOCR-VL environment..."));
+                TryDeleteDirectory(AppSettings.EnvRoot);
+                await RunProcessAsync(
+                    basePython,
+                    ["-m", "venv", "--copies", AppSettings.EnvRoot],
+                    progress,
+                    28,
+                    ct);
+            }
+        }
+        else
+        {
+            try
+            {
+                await EnsureUvBinaryAsync(ct);
+            }
+            catch
+            {
+                useStandardPip = true;
+            }
         }
 
-        progress.Report((35, $"Installing {plan.PackageName} ({plan.WheelChannel})..."));
         var indexUrl = $"https://www.paddlepaddle.org.cn/packages/stable/{plan.WheelChannel}/";
-        await RunUvAsync(
-            ["pip", "install", "--python", AppSettings.PythonExePath, "--upgrade", plan.PackageName, "-i", indexUrl],
+        progress.Report((35, $"Installing {plan.PackageName} ({plan.WheelChannel})..."));
+        await InstallPackagesWithFallbackAsync(
+            useStandardPip,
+            ["install", "--upgrade", plan.PackageName, "-i", indexUrl],
             progress,
             40,
             ct);
@@ -45,8 +84,9 @@ public sealed class UvProvisioner
         var ocrPkg = plan.LatestPaddleOcrVersion != "latest" && !string.IsNullOrWhiteSpace(plan.LatestPaddleOcrVersion)
             ? $"paddleocr[doc-parser]=={plan.LatestPaddleOcrVersion}"
             : "paddleocr[doc-parser]";
-        await RunUvAsync(
-            ["pip", "install", "--python", AppSettings.PythonExePath, "--upgrade", ocrPkg],
+        await InstallPackagesWithFallbackAsync(
+            useStandardPip,
+            ["install", "--upgrade", ocrPkg],
             progress,
             70,
             ct);
@@ -69,6 +109,76 @@ public sealed class UvProvisioner
         settings.Save();
 
         progress.Report((100, "PaddleOCR-VL is ready!"));
+    }
+
+    private static async Task InstallPackagesWithFallbackAsync(
+        bool useStandardPip,
+        string[] pipArgs,
+        IProgress<(int Percent, string Message)> progress,
+        int basePercent,
+        CancellationToken ct)
+    {
+        if (!useStandardPip)
+        {
+            try
+            {
+                var uvArgs = new List<string> { "pip", pipArgs[0], "--python", AppSettings.PythonExePath };
+                uvArgs.AddRange(pipArgs.Skip(1));
+                await RunUvAsync(uvArgs, progress, basePercent, ct);
+                return;
+            }
+            catch (InvalidOperationException ex) when (IsMountPointError(ex))
+            {
+                // Fall back to standard pip inside the venv.
+            }
+        }
+
+        var stdArgs = new List<string> { "-m", "pip" };
+        stdArgs.AddRange(pipArgs);
+        await RunProcessAsync(AppSettings.PythonExePath, stdArgs, progress, basePercent, ct);
+    }
+
+    private static bool IsMountPointError(Exception ex) =>
+        ex.Message.Contains("448", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("untrusted mount point", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("link directory", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("uv trampoline", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<bool> IsPythonHealthyAsync(string pythonExe, CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = pythonExe,
+                ArgumentList = { "-c", "import sys, pip" },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null) return false;
+            await proc.WaitForExitAsync(ct);
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Ignore locked files if any.
+        }
     }
 
     public static async Task<(string PaddleVersion, string PaddleOcrVersion)> RunSmokeTestAsync(CancellationToken ct = default)
@@ -164,7 +274,6 @@ public sealed class UvProvisioner
         if (File.Exists(AppSettings.UvExePath))
             return;
 
-        // Check if uv.exe was bundled alongside the application executable.
         var bundled = Path.Combine(AppContext.BaseDirectory, "tools", "uv.exe");
         if (File.Exists(bundled))
         {
@@ -189,26 +298,97 @@ public sealed class UvProvisioner
         }
     }
 
+    private static async Task<string> DownloadPython312NugetAsync(CancellationToken ct)
+    {
+        var pythonRoot = Path.Combine(AppSettings.AppDataRoot, "python312");
+        var pythonExe = Path.Combine(pythonRoot, "python.exe");
+        if (File.Exists(pythonExe))
+            return pythonExe;
+
+        Directory.CreateDirectory(pythonRoot);
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        var pkgBytes = await http.GetByteArrayAsync(Python312NugetUrl, ct);
+        var tempZip = Path.Combine(Path.GetTempPath(), $"py312_{Guid.NewGuid():N}.zip");
+        await File.WriteAllBytesAsync(tempZip, pkgBytes, ct);
+        try
+        {
+            using var archive = ZipFile.OpenRead(tempZip);
+            foreach (var entry in archive.Entries)
+            {
+                if (!entry.FullName.StartsWith("tools/", StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrEmpty(entry.Name))
+                {
+                    continue;
+                }
+
+                var relPath = entry.FullName["tools/".Length..].Replace('/', Path.DirectorySeparatorChar);
+                var destPath = Path.Combine(pythonRoot, relPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                entry.ExtractToFile(destPath, overwrite: true);
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempZip)) File.Delete(tempZip);
+        }
+
+        if (!File.Exists(pythonExe))
+            throw new InvalidOperationException("Failed to extract Python 3.12 runtime.");
+
+        return pythonExe;
+    }
+
     private static async Task RunUvAsync(
         IEnumerable<string> args,
         IProgress<(int Percent, string Message)> progress,
         int basePercent,
         CancellationToken ct)
     {
+        var uvPythonDir = Path.Combine(AppSettings.AppDataRoot, "uv-python");
+        var uvCacheDir = Path.Combine(AppSettings.AppDataRoot, "uv-cache");
+        Directory.CreateDirectory(uvPythonDir);
+        Directory.CreateDirectory(uvCacheDir);
+
+        var envVars = new Dictionary<string, string>
+        {
+            ["UV_PYTHON_INSTALL_DIR"] = uvPythonDir,
+            ["UV_CACHE_DIR"] = uvCacheDir,
+            ["UV_LINK_MODE"] = "copy",
+            ["UV_PYTHON_INSTALL_BIN"] = "0"
+        };
+
+        await RunProcessAsync(AppSettings.UvExePath, args, progress, basePercent, ct, envVars);
+    }
+
+    private static async Task RunProcessAsync(
+        string fileName,
+        IEnumerable<string> args,
+        IProgress<(int Percent, string Message)> progress,
+        int basePercent,
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? envVars = null)
+    {
         var psi = new ProcessStartInfo
         {
-            FileName = AppSettings.UvExePath,
+            FileName = fileName,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        if (envVars is not null)
+        {
+            foreach (var kv in envVars)
+            {
+                psi.Environment[kv.Key] = kv.Value;
+            }
+        }
         foreach (var arg in args)
         {
             psi.ArgumentList.Add(arg);
         }
 
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start uv.exe.");
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {Path.GetFileName(fileName)}.");
         var errBuffer = new List<string>();
 
         proc.OutputDataReceived += (_, e) =>
@@ -229,7 +409,7 @@ public sealed class UvProvisioner
         if (proc.ExitCode != 0)
         {
             var tail = string.Join(Environment.NewLine, errBuffer.TakeLast(10));
-            throw new InvalidOperationException($"uv failed (exit {proc.ExitCode}): {tail}");
+            throw new InvalidOperationException($"{Path.GetFileName(fileName)} failed (exit {proc.ExitCode}): {tail}");
         }
     }
 }
